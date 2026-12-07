@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Middlesex University - After School Lessons</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+</head>
+<body>
+<div id="app">
+
+    <header>
+        <div class="brand">
+            <span class="fas fa-university"></span>
+            <div>
+                <h1>{{ sitename }}</h1>
+                <small>Department of Information Technology</small>
+            </div>
+        </div>
+        <!-- Off while the cart is empty. On the cart page it always works, so you can go back. -->
+        <button class="btn-cart" v-on:click="togglePage" v-bind:disabled="showLessons && cart.length === 0">
+            <span class="fas fa-shopping-cart"></span>
+            <span v-if="showLessons">Cart</span>
+            <span v-else>Lessons</span>
+            <span class="count">{{ cart.length }}</span>
+        </button>
+    </header>
+
+    <main>
+
+        <!-- ================= LESSONS PAGE ================= -->
+        <div v-if="showLessons">
+
+            <section class="hero">
+                <div>
+                    <p class="script">after school, after lessons...</p>
+                    <h2>Pick a class you will love</h2>
+                    <p>Technology, drawing and painting, all in one friendly place. Each class starts with 5 spaces, so grab yours early.</p>
+                    <p class="chips">
+                        <span><i class="fas fa-map-marker-alt"></i> Middlesex University</span>
+                    </p>
+                </div>
+                <div class="sun"></div>
+            </section>
+
+            <section class="toolbar">
+                <div class="field grow">
+                    <label for="search">Search</label>
+                    <input id="search" type="search" v-bind:value="search" v-on:input="searchLessons" placeholder="Subject, location, price or spaces">
+                </div>
+                <div class="field">
+                    <label for="teacher">Teacher</label>
+                    <select id="teacher" v-model="teacherId" v-on:change="chooseTeacher">
+                        <option value="">All teachers</option>
+                        <option v-for="teacher in teachers" v-bind:key="teacher.id" v-bind:value="teacher.id">{{ teacher.firstName }} {{ teacher.lastName }}</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="sortBy">Sort by</label>
+                    <select id="sortBy" v-model="sortBy">
+                        <option value="topic">Subject</option>
+                        <option value="location">Location</option>
+                        <option value="price">Price</option>
+                        <option value="space">Spaces</option>
+                    </select>
+                </div>
+                <div class="field radios">
+                    <label>Order</label>
+                    <span>
+                        <input type="radio" id="asc" value="asc" v-model="sortOrder"><label for="asc">Ascending</label>
+                        <input type="radio" id="desc" value="desc" v-model="sortOrder"><label for="desc">Descending</label>
+                    </span>
+                </div>
+            </section>
+
+            <p class="empty" v-if="loading">Loading lessons... the server may need up to a minute to wake up.</p>
+            <p class="empty" v-else-if="errorMessage">
+                <span class="error">{{ errorMessage }}</span><br><br>
+                <button class="btn" v-on:click="loadLessons(); loadTeachers()">Try again</button>
+            </p>
+            <p class="empty" v-else-if="shown.length === 0">No lessons match your search.</p>
+
+            <div class="grid">
+                <article class="card" v-for="lesson in sortedLessons" v-bind:key="lesson.id">
+                    <div class="pic">
+                        <img v-bind:src="api + '/images/' + lesson.image" v-bind:alt="lesson.topic">
+                        <span class="badge out" v-if="spacesLeft(lesson) <= 0">Full</span>
+                        <span class="badge low" v-else-if="spacesLeft(lesson) < 3">Hurry!</span>
+                    </div>
+                    <div class="body">
+                        <h3><i v-bind:class="lesson.icon"></i> {{ lesson.topic }}</h3>
+                        <p class="desc">{{ lesson.description }}</p>
+                        <ul class="info">
+                            <li><i class="fas fa-map-marker-alt"></i> Location: {{ lesson.location }}</li>
+                            <li><i class="fas fa-users"></i> Spaces: {{ spacesLeft(lesson) }}</li>
+                            <li><i class="fas fa-user-tie"></i> {{ lesson.teacher }}</li>
+                            <li><i class="fas fa-clock"></i> {{ lesson.time }}</li>
+                        </ul>
+                        <div class="buy">
+                            <strong class="price">AED {{ lesson.price }}</strong>
+                            <button class="btn" v-on:click="addToCart(lesson)" v-bind:disabled="spacesLeft(lesson) <= 0">Add to Cart</button>
+                        </div>
+                        <p class="incart" v-if="cartCount(lesson.id) > 0"><i class="fas fa-heart"></i> {{ cartCount(lesson.id) }} in your cart</p>
+                    </div>
+                </article>
+            </div>
+        </div>
+
+        <!-- ================= CART PAGE ================= -->
+        <div v-else>
+            <h2 class="page-title">Shopping Cart</h2>
+
+            <section class="panel success" v-if="orderPlaced">
+                <h3><i class="fas fa-check-circle"></i> Order submitted!</h3>
+                <p>Thank you, {{ order.firstName }}. Your lessons are booked.</p>
+                <button class="btn" v-on:click="togglePage">Book more lessons</button>
+            </section>
+
+            <div v-else>
+                <section class="panel">
+                    <h3>Your Lessons</h3>
+                    <p class="empty" v-if="cart.length === 0">Your cart is empty.</p>
+                    <div class="cart-row" v-for="lesson in cartLessons" v-bind:key="lesson.id">
+                        <img v-bind:src="api + '/images/' + lesson.image" v-bind:alt="lesson.topic">
+                        <div class="grow">
+                            <strong>{{ lesson.topic }}</strong>
+                            <small>{{ lesson.location }} | {{ lesson.time }}</small>
+                        </div>
+                        <span>{{ cartCount(lesson.id) }} x AED {{ lesson.price }}</span>
+                        <button class="btn small danger" v-on:click="removeFromCart(lesson.id)" v-bind:disabled="sending"><i class="fas fa-trash"></i> Remove</button>
+                    </div>
+                    <p class="total"><strong>Total:</strong> AED {{ cartTotal }}</p>
+                </section>
+
+                <section class="panel">
+                    <h3>Checkout</h3>
+                    <div class="form">
+                        <p>
+                            <label for="firstName">First Name</label>
+                            <input id="firstName" v-model.trim="order.firstName" autocomplete="given-name">
+                            <small class="error" v-if="order.firstName && !firstNameOk">Letters only, please.</small>
+                        </p>
+                        <p>
+                            <label for="lastName">Last Name</label>
+                            <input id="lastName" v-model.trim="order.lastName" autocomplete="family-name">
+                            <small class="error" v-if="order.lastName && !lastNameOk">Letters only, please.</small>
+                        </p>
+                        <p>
+                            <label for="phone">Phone</label>
+                            <input id="phone" v-model.trim="order.phone" inputmode="numeric" autocomplete="tel-national">
+                            <small class="error" v-if="order.phone && !phoneOk">Numbers only (7 to 15 digits).</small>
+                        </p>
+                    </div>
+                    <p class="error" v-if="errorMessage">{{ errorMessage }}</p>
+                    <button class="btn big" v-on:click="checkout" v-bind:disabled="!formValid || cart.length === 0 || sending">Checkout</button>
+                </section>
+            </div>
+        </div>
+
+    </main>
+
+    <footer>&copy; Middlesex University | Department of Information Technology</footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
