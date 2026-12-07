@@ -1,167 +1,107 @@
-// The address of the back end.
-// After you deploy on Render, replace it with your own link (no / at the end).
-var API = 'http://localhost:3000';
-
 var webstore = new Vue({
     el: '#app',
 
     data: {
         sitename: 'Middlesex Skills Workshops',
-        api: API,
 
-        showLessons: true,      // true = lessons page, false = cart page
-        loading: true,
+        // Your Render back-end address. No slash at the end.
+        api: 'https://YOUR-APP-NAME.onrender.com',
+
+        showLessons: true,
+        loading: false,
+        sending: false,
         errorMessage: '',
 
-        lessons: [],            // every lesson in the database
-        shown: [],              // the lessons on screen (after a search or teacher filter)
+        lessons: [],
         teachers: [],
-        cart: [],               // lesson ids, e.g. [1001, 1001, 1004]
+        cart: [],
+        orderPlaced: false,
 
         search: '',
         teacherId: '',
         sortBy: 'topic',
         sortOrder: 'asc',
 
-        order: { firstName: '', lastName: '', phone: '' },
-        sending: false,
-        orderPlaced: false
+        order: {
+            firstName: '',
+            lastName: '',
+            phone: '',
+            gift: 'Not a gift',
+            method: 'Home'
+        }
     },
 
-    // Vue runs this automatically when the page opens
     created: function () {
         this.loadLessons();
         this.loadTeachers();
     },
 
     methods: {
-        // ---------- FETCH ----------
-
-        // Every request goes through here: send it, check it worked, read the JSON
-        request: function (path, options) {
-            return fetch(API + path, options).then(function (res) {
-                if (!res.ok) {
-                    throw new Error('Server answered ' + res.status);
-                }
-                return res.json();
-            });
-        },
-
-        // GET all the lessons
         loadLessons: function () {
             var self = this;
+
             this.loading = true;
             this.errorMessage = '';
 
-            return this.request('/lessons')
+            fetch(this.api + '/collection/lessons')
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('Server returned status ' + response.status + '.');
+                    }
+                    return response.json();
+                })
                 .then(function (data) {
                     self.lessons = data;
-                    self.shown = data;
-                    self.search = '';
-                    self.teacherId = '';
+                    self.loading = false;
                 })
-                .catch(function () {
-                    self.errorMessage = 'Could not load the lessons. Please try again.';
-                })
-                .then(function () {
+                .catch(function (error) {
+                    self.errorMessage = 'Could not load lessons. ' + error.message;
                     self.loading = false;
                 });
         },
 
-        // GET all the teachers for the drop-down
         loadTeachers: function () {
             var self = this;
-            this.request('/teachers')
-                .then(function (data) { self.teachers = data; })
-                .catch(function (err) { console.log(err); });
+
+            fetch(this.api + '/collection/teachers')
+                .then(function (response) {
+                    return response.json();
+                })
+                .then(function (data) {
+                    self.teachers = Array.isArray(data) ? data : [];
+                })
+                .catch(function () {
+                    // Teachers are optional, so the lessons still work without them
+                    self.teachers = [];
+                });
         },
 
-        // CHALLENGE: runs on every letter typed, the back end does the searching
         searchLessons: function (event) {
             this.search = event.target.value;
-            this.teacherId = '';
-            this.showResults('/search?q=' + encodeURIComponent(this.search));
         },
 
-        // CHALLENGE: runs when a teacher is chosen
         chooseTeacher: function () {
-            this.search = '';
-            if (this.teacherId === '') {
-                this.showResults('/lessons');
-            } else {
-                this.showResults('/teachers/' + this.teacherId + '/lessons');
-            }
+            // The shown computed property reads teacherId, so the list updates by itself
         },
 
-        showResults: function (path) {
-            var self = this;
-            this.latestPath = path;
-            this.request(path)
-                .then(function (data) {
-                    // ignore an old answer that arrives late
-                    if (self.latestPath === path) {
-                        self.shown = data;
-                        self.errorMessage = '';
-                    }
-                })
-                .catch(function () {
-                    self.errorMessage = 'Could not reach the server. Please try again.';
-                });
-        },
-
-        // POST the order, then PUT the new space of each lesson
-        checkout: function () {
-            var self = this;
-            if (!this.formValid || this.cart.length === 0 || this.sending) {
-                return;
-            }
-            this.sending = true;
+        togglePage: function () {
+            this.showLessons = !this.showLessons;
             this.errorMessage = '';
 
-            var items = this.cartLessons;
-            var newOrder = {
-                name: this.order.firstName + ' ' + this.order.lastName,
-                phone: this.order.phone,
-                lessonIDs: items.map(function (lesson) { return lesson.id; }),
-                spaces: items.map(function (lesson) {
-                    return { lessonId: lesson.id, space: self.cartCount(lesson.id) };
-                })
-            };
-
-            this.request('/orders', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newOrder)
-            })
-                .then(function () {
-                    // one PUT for each different lesson; Promise.all waits for all of them
-                    return Promise.all(items.map(function (lesson) {
-                        return self.updateSpace(lesson.id, self.spacesLeft(lesson));
-                    }));
-                })
-                .then(function () {
-                    self.cart = [];
-                    self.orderPlaced = true;
-                    return self.loadLessons();
-                })
-                .catch(function () {
-                    self.errorMessage = 'The order could not be completed. Please try again.';
-                })
-                .then(function () {
-                    self.sending = false;
-                });
+            if (this.showLessons) {
+                this.orderPlaced = false;
+            }
         },
 
-        // PUT: set the space of one lesson to a new number
-        updateSpace: function (id, newSpace) {
-            return this.request('/lessons/' + id, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ space: newSpace })
-            });
+        cartCount: function (id) {
+            return this.cart.filter(function (x) {
+                return x === id;
+            }).length;
         },
 
-        // ---------- CART ----------
+        spacesLeft: function (lesson) {
+            return lesson.spaces - this.cartCount(lesson.id);
+        },
 
         addToCart: function (lesson) {
             if (this.spacesLeft(lesson) > 0) {
@@ -170,88 +110,155 @@ var webstore = new Vue({
         },
 
         removeFromCart: function (id) {
-            var index = this.cart.indexOf(id);
-            if (index > -1) {
-                this.cart.splice(index, 1);
+            this.cart = this.cart.filter(function (x) {
+                return x !== id;
+            });
+        },
+
+        checkout: function () {
+            var self = this;
+
+            if (!this.formValid || this.cart.length === 0 || this.sending) {
+                return;
             }
-        },
 
-        // how many times one lesson is in the cart
-        cartCount: function (id) {
-            return this.cart.filter(function (cartId) { return cartId === id; }).length;
-        },
-
-        // spaces in the database minus the ones in my cart
-        spacesLeft: function (lesson) {
-            return lesson.space - this.cartCount(lesson.id);
-        },
-
-        // switch between the lessons page and the cart page
-        togglePage: function () {
-            this.showLessons = !this.showLessons;
+            this.sending = true;
             this.errorMessage = '';
-            if (this.orderPlaced) {
-                this.orderPlaced = false;
-                this.order = { firstName: '', lastName: '', phone: '' };
-            }
-            window.scrollTo(0, 0);
+
+            var order = {
+                firstName: this.order.firstName,
+                lastName: this.order.lastName,
+                phone: this.order.phone,
+                gift: this.order.gift,
+                method: this.order.method,
+                lessons: this.cartLessons.map(function (lesson) {
+                    return {
+                        id: lesson.id,
+                        topic: lesson.topic,
+                        quantity: self.cartCount(lesson.id)
+                    };
+                })
+            };
+
+            // Step 1: save the order
+            fetch(this.api + '/collection/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(order)
+            })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('The order could not be saved.');
+                }
+
+                // Step 2: lower the spaces on the server for each lesson bought
+                var updates = self.cartLessons.map(function (lesson) {
+                    return fetch(self.api + '/collection/lessons/' + lesson.id, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ spaces: self.spacesLeft(lesson) })
+                    });
+                });
+
+                return Promise.all(updates);
+            })
+            .then(function () {
+                self.cart = [];
+                self.orderPlaced = true;
+                self.sending = false;
+                self.loadLessons();
+            })
+            .catch(function (error) {
+                self.errorMessage = error.message;
+                self.sending = false;
+            });
         }
     },
 
     computed: {
+        teacherName: function () {
+            var self = this;
+
+            var teacher = this.teachers.find(function (t) {
+                return t.id === self.teacherId;
+            });
+
+            return teacher ? teacher.firstName + ' ' + teacher.lastName : '';
+        },
+
+        shown: function () {
+            var self = this;
+            var term = this.search.trim().toLowerCase();
+            var name = this.teacherName;
+
+            return this.lessons.filter(function (lesson) {
+                var text = [lesson.topic, lesson.location, lesson.price, self.spacesLeft(lesson)]
+                    .join(' ')
+                    .toLowerCase();
+
+                var matchesSearch = text.indexOf(term) !== -1;
+                var matchesTeacher = name === '' || lesson.teacher === name;
+
+                return matchesSearch && matchesTeacher;
+            });
+        },
+
+        sortedLessons: function () {
+            var self = this;
+            var key = this.sortBy;
+            var direction = this.sortOrder === 'desc' ? -1 : 1;
+
+            return this.shown.slice().sort(function (a, b) {
+                var x = a.topic;
+                var y = b.topic;
+
+                if (key === 'price') {
+                    x = a.price;
+                    y = b.price;
+                } else if (key === 'space') {
+                    x = self.spacesLeft(a);
+                    y = self.spacesLeft(b);
+                } else if (key === 'location') {
+                    x = a.location;
+                    y = b.location;
+                }
+
+                if (x < y) {
+                    return -1 * direction;
+                }
+                if (x > y) {
+                    return 1 * direction;
+                }
+                return 0;
+            });
+        },
+
         cartLessons: function () {
             var self = this;
+
             return this.lessons.filter(function (lesson) {
                 return self.cartCount(lesson.id) > 0;
             });
         },
 
         cartTotal: function () {
-            var total = 0;
-            for (var i = 0; i < this.cartLessons.length; i++) {
-                total += this.cartLessons[i].price * this.cartCount(this.cartLessons[i].id);
-            }
-            return total;
-        },
-
-        sortedLessons: function () {
             var self = this;
 
-            // slice() makes a copy, so the original list is not changed
-            var list = this.shown.slice().sort(function (a, b) {
-                var x = a[self.sortBy];
-                var y = b[self.sortBy];
-
-                if (self.sortBy === 'space') {
-                    x = self.spacesLeft(a);
-                    y = self.spacesLeft(b);
-                }
-
-                if (x > y) { return 1; }
-                if (x < y) { return -1; }
-                return 0;
-            });
-
-            if (this.sortOrder === 'desc') {
-                list.reverse();
-            }
-            return list;
+            return this.cartLessons.reduce(function (total, lesson) {
+                return total + lesson.price * self.cartCount(lesson.id);
+            }, 0);
         },
 
-        // ---------- FORM CHECKS (regular expressions) ----------
-
-        // ^ start, [A-Za-z] a letter, + one or more, $ end
         firstNameOk: function () {
-            return /^[A-Za-z]+$/.test(this.order.firstName);
+            return /^[A-Za-z][A-Za-z\s'-]*$/.test(this.order.firstName);
         },
 
         lastNameOk: function () {
-            return /^[A-Za-z]+$/.test(this.order.lastName);
+            return /^[A-Za-z][A-Za-z\s'-]*$/.test(this.order.lastName);
         },
 
-        // 7 to 15 numbers and nothing else
         phoneOk: function () {
-            return /^[0-9]{7,15}$/.test(this.order.phone);
+            return /^\d{7,15}$/.test(String(this.order.phone));
         },
 
         formValid: function () {
