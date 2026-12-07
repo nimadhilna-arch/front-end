@@ -4,8 +4,10 @@ var webstore = new Vue({
     data: {
         sitename: 'Middlesex Skills Workshops',
 
-        // Your Render address. No slash at the end.
-        api: 'https://YOUR-APP-NAME.onrender.com',
+        // Back-end address. No slash at the end.
+        // Testing on my laptop: http://localhost:3000
+        // Before submitting: change this to my real Render link
+        api: 'http://localhost:3000',
 
         showLessons: true,
         loading: false,
@@ -19,6 +21,8 @@ var webstore = new Vue({
 
         search: '',
         teacherId: '',
+        searchIds: null,    // lesson ids found by /search (null = no search)
+        teacherIds: null,   // lesson ids of the chosen teacher (null = all teachers)
         sortBy: 'topic',
         sortOrder: 'asc',
 
@@ -26,8 +30,21 @@ var webstore = new Vue({
             firstName: '',
             lastName: '',
             phone: '',
+            address: '',
+            city: '',
+            state: '',
+            zip: '',
             gift: 'Not a gift',
             method: 'Home'
+        },
+
+        // Choices for the Emirate dropdown
+        states: {
+            DXB: 'Dubai',
+            AUH: 'Abu Dhabi',
+            SHJ: 'Sharjah',
+            AJM: 'Ajman',
+            RAK: 'Ras Al Khaimah'
         }
     },
 
@@ -71,16 +88,78 @@ var webstore = new Vue({
                     self.teachers = Array.isArray(data) ? data : [];
                 })
                 .catch(function () {
+                    // Teachers are optional, so the lessons still work without them
                     self.teachers = [];
                 });
         },
 
+        // Runs on every key press in the search box
         searchLessons: function (event) {
             this.search = event.target.value;
+            this.runSearch();
         },
 
+        // Asks the back end which lessons match the search text
+        runSearch: function () {
+            var self = this;
+            var term = this.search;
+
+            this.errorMessage = '';
+
+            if (term.trim() === '') {
+                this.searchIds = null;
+                return;
+            }
+
+            this.getIds('/search?q=' + encodeURIComponent(term))
+                .then(function (ids) {
+                    // Ignore an old reply if the user has typed something new
+                    if (term === self.search) {
+                        self.searchIds = ids;
+                    }
+                })
+                .catch(function () {
+                    self.errorMessage = 'Search is not working. Is the server running?';
+                });
+        },
+
+        // Asks the back end which lessons the chosen teacher teaches
         chooseTeacher: function () {
-            // The shown computed property reads teacherId, so the list updates by itself
+            var self = this;
+            var id = this.teacherId;
+
+            this.errorMessage = '';
+
+            if (id === '') {
+                this.teacherIds = null;
+                return;
+            }
+
+            this.getIds('/teachers/' + id + '/lessons')
+                .then(function (ids) {
+                    if (id === self.teacherId) {
+                        self.teacherIds = ids;
+                    }
+                })
+                .catch(function () {
+                    self.errorMessage = 'Could not load the lessons of this teacher.';
+                });
+        },
+
+        // Fetches a list of lessons and returns only their ids
+        getIds: function (url) {
+            return fetch(this.api + url)
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('Server returned status ' + response.status + '.');
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    return data.map(function (lesson) {
+                        return lesson.id;
+                    });
+                });
         },
 
         togglePage: function () {
@@ -124,10 +203,16 @@ var webstore = new Vue({
             this.sending = true;
             this.errorMessage = '';
 
-            // The order in the shape the server expects
+            // These names must match what server.js reads from req.body
             var order = {
                 name: this.order.firstName + ' ' + this.order.lastName,
                 phone: this.order.phone,
+                address: this.order.address,
+                city: this.order.city,
+                state: this.order.state,
+                zip: this.order.zip,
+                gift: this.order.gift,
+                method: this.order.method,
                 lessonIDs: this.cartLessons.map(function (lesson) {
                     return lesson.id;
                 }),
@@ -153,6 +238,10 @@ var webstore = new Vue({
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ space: self.spacesLeft(lesson) })
+                    }).then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Order saved, but the spaces could not be updated.');
+                        }
                     });
                 });
 
@@ -160,6 +249,8 @@ var webstore = new Vue({
             })
             .then(function () {
                 self.cart = [];
+                self.search = '';
+                self.searchIds = null;
                 self.orderPlaced = true;
                 self.sending = false;
                 self.loadLessons();
@@ -172,28 +263,13 @@ var webstore = new Vue({
     },
 
     computed: {
-        teacherName: function () {
-            var self = this;
-
-            var teacher = this.teachers.find(function (t) {
-                return t.id === self.teacherId;
-            });
-
-            return teacher ? teacher.firstName + ' ' + teacher.lastName : '';
-        },
-
+        // Lessons that match both the search and the chosen teacher
         shown: function () {
             var self = this;
-            var term = this.search.trim().toLowerCase();
-            var name = this.teacherName;
 
             return this.lessons.filter(function (lesson) {
-                var text = [lesson.topic, lesson.location, lesson.price, self.spacesLeft(lesson)]
-                    .join(' ')
-                    .toLowerCase();
-
-                var matchesSearch = text.indexOf(term) !== -1;
-                var matchesTeacher = name === '' || lesson.teacher === name;
+                var matchesSearch = self.searchIds === null || self.searchIds.includes(lesson.id);
+                var matchesTeacher = self.teacherIds === null || self.teacherIds.includes(lesson.id);
 
                 return matchesSearch && matchesTeacher;
             });
