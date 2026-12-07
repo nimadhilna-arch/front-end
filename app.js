@@ -4,7 +4,7 @@ var webstore = new Vue({
     data: {
         sitename: 'Middlesex Skills Workshops',
 
-        // Your Render back-end address. No slash at the end.
+        // Your Render address. No slash at the end.
         api: 'https://YOUR-APP-NAME.onrender.com',
 
         showLessons: true,
@@ -43,7 +43,7 @@ var webstore = new Vue({
             this.loading = true;
             this.errorMessage = '';
 
-            fetch(this.api + '/collection/lessons')
+            fetch(this.api + '/lessons')
                 .then(function (response) {
                     if (!response.ok) {
                         throw new Error('Server returned status ' + response.status + '.');
@@ -63,7 +63,7 @@ var webstore = new Vue({
         loadTeachers: function () {
             var self = this;
 
-            fetch(this.api + '/collection/teachers')
+            fetch(this.api + '/teachers')
                 .then(function (response) {
                     return response.json();
                 })
@@ -71,7 +71,6 @@ var webstore = new Vue({
                     self.teachers = Array.isArray(data) ? data : [];
                 })
                 .catch(function () {
-                    // Teachers are optional, so the lessons still work without them
                     self.teachers = [];
                 });
         },
@@ -100,7 +99,7 @@ var webstore = new Vue({
         },
 
         spacesLeft: function (lesson) {
-            return lesson.spaces - this.cartCount(lesson.id);
+            return lesson.space - this.cartCount(lesson.id);
         },
 
         addToCart: function (lesson) {
@@ -125,23 +124,20 @@ var webstore = new Vue({
             this.sending = true;
             this.errorMessage = '';
 
+            // The order in the shape the server expects
             var order = {
-                firstName: this.order.firstName,
-                lastName: this.order.lastName,
+                name: this.order.firstName + ' ' + this.order.lastName,
                 phone: this.order.phone,
-                gift: this.order.gift,
-                method: this.order.method,
-                lessons: this.cartLessons.map(function (lesson) {
-                    return {
-                        id: lesson.id,
-                        topic: lesson.topic,
-                        quantity: self.cartCount(lesson.id)
-                    };
+                lessonIDs: this.cartLessons.map(function (lesson) {
+                    return lesson.id;
+                }),
+                spaces: this.cartLessons.map(function (lesson) {
+                    return { lessonId: lesson.id, space: self.cartCount(lesson.id) };
                 })
             };
 
             // Step 1: save the order
-            fetch(this.api + '/collection/orders', {
+            fetch(this.api + '/orders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(order)
@@ -153,10 +149,10 @@ var webstore = new Vue({
 
                 // Step 2: lower the spaces on the server for each lesson bought
                 var updates = self.cartLessons.map(function (lesson) {
-                    return fetch(self.api + '/collection/lessons/' + lesson.id, {
+                    return fetch(self.api + '/lessons/' + lesson.id, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ spaces: self.spacesLeft(lesson) })
+                        body: JSON.stringify({ space: self.spacesLeft(lesson) })
                     });
                 });
 
