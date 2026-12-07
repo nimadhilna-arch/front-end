@@ -87,7 +87,7 @@ var webstore = new Vue({
                 availableInventory: 4,
                 rating: 4,
                 description: 'Explore how humans communicate and work with robots.'
-                $
+                
             },
             {
                 id: 1012,
