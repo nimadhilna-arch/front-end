@@ -81,14 +81,14 @@
             <p class="empty" v-if="loading">Loading lessons... the server may need up to a minute to wake up.</p>
             <p class="empty" v-else-if="errorMessage">
                 <span class="error">{{ errorMessage }}</span><br><br>
-                <button class="btn" v-on:click="loadLessons(); loadTeachers()">Try again</button>
+                <button class="btn" v-on:click="loadLessons(); loadTeachers(); runSearch(); chooseTeacher()">Try again</button>
             </p>
             <p class="empty" v-else-if="shown.length === 0">No lessons match your search.</p>
 
             <div class="grid">
                 <article class="card" v-for="lesson in sortedLessons" v-bind:key="lesson.id">
                     <div class="pic">
-                        <img v-bind:src="api + '/images/' + lesson.image" v-bind:alt="lesson.topic">
+                        <img v-bind:src="api + '/images/' + lesson.image.replace('/images/', '')" v-bind:alt="lesson.topic">
                         <span class="badge out" v-if="spacesLeft(lesson) <= 0">Full</span>
                         <span class="badge low" v-else-if="spacesLeft(lesson) < 3">Hurry!</span>
                     </div>
@@ -126,7 +126,7 @@
                     <h3>Your Lessons</h3>
                     <p class="empty" v-if="cart.length === 0">Your cart is empty.</p>
                     <div class="cart-row" v-for="lesson in cartLessons" v-bind:key="lesson.id">
-                        <img v-bind:src="api + '/images/' + lesson.image" v-bind:alt="lesson.topic">
+                        <img v-bind:src="api + '/images/' + lesson.image.replace('/images/', '')" v-bind:alt="lesson.topic">
                         <div class="grow">
                             <strong>{{ lesson.topic }}</strong>
                             <small>{{ lesson.location }} | {{ lesson.time }}</small>
@@ -154,6 +154,35 @@
                             <label for="phone">Phone</label>
                             <input id="phone" v-model.trim="order.phone" inputmode="numeric" autocomplete="tel-national">
                             <small class="error" v-if="order.phone && !phoneOk">Numbers only (7 to 15 digits).</small>
+                        </p>
+                        <p>
+                            <label for="address">Address</label>
+                            <input id="address" v-model.trim="order.address" autocomplete="street-address">
+                        </p>
+                        <p>
+                            <label for="city">City</label>
+                            <input id="city" v-model.trim="order.city">
+                        </p>
+                        <p>
+                            <label for="state">Emirate</label>
+                            <select id="state" v-model="order.state">
+                                <option value="">Choose an emirate</option>
+                                <option v-for="(name, key) in states" v-bind:key="key" v-bind:value="name">{{ name }}</option>
+                            </select>
+                        </p>
+                        <p>
+                            <label for="zip">Zip / PO Box</label>
+                            <input id="zip" v-model.trim="order.zip" inputmode="numeric">
+                        </p>
+                        <p class="inline">
+                            <input type="checkbox" id="gift" v-model="order.gift" true-value="Send as a gift" false-value="Not a gift">
+                            <label for="gift">Send as a gift?</label>
+                        </p>
+                        <p class="inline">
+                            <input type="radio" id="home" value="Home" v-model="order.method">
+                            <label for="home">Home</label>
+                            <input type="radio" id="business" value="Business" v-model="order.method">
+                            <label for="business">Business</label>
                         </p>
                     </div>
                     <p class="error" v-if="errorMessage">{{ errorMessage }}</p>
