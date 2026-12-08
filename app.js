@@ -99,7 +99,7 @@ var webstore = new Vue({
             this.runSearch();
         },
 
-        // Asks the back end which lessons match the search text
+        //-- Asks the back end which lessons match the search text
         runSearch: function () {
             var self = this;
             var term = this.search;
