@@ -146,7 +146,7 @@ var webstore = new Vue({
                 });
         },
 
-        // Fetches a list of lessons and returns only their ids
+        // -Fetches a list of lessons and returns only their ids
         getIds: function (url) {
             return fetch(this.api + url)
                 .then(function (response) {
