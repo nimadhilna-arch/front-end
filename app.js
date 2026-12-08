@@ -123,7 +123,7 @@ var webstore = new Vue({
                 });
         },
 
-        // Asks the back end which lessons the chosen teacher teaches
+        // -Asks the back end which lessons the chosen teacher teaches
         chooseTeacher: function () {
             var self = this;
             var id = this.teacherId;
