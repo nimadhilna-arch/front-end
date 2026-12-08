@@ -6,7 +6,7 @@ var webstore = new Vue({
 
         // Back-end address. No slash at the end.
         // Testing on my laptop: http://localhost:3000
-        // my real Render link
+        // api: 'https://cst3144-after-school.onrender.com',
         api: 'http://localhost:3000',
 
         showLessons: true,
